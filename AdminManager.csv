@@ -1,3 +1,3 @@
-admin|admin@gmail.com|$argon2id$v=19$m=65536,t=3,p=4$QWRtaW5Jbml0U2FsdDEyMw$kG44mYnM1Fdnn6tylRwMOWMnP5dGjhrHZL/PLm+74EY|1
-manager|manager@gmail.com|$argon2id$v=19$m=65536,t=3,p=4$TW5nckluaXRTYWx0MTIzNA$EwuOC4XiFHd+ql2puJ3qJ2NO42/aFLPQbHn7vAX6uF4|2
-mozahid|mozahid@gmail.com|$argon2id$v=19$m=65536,t=3,p=4$jGUldBG1XKeYtFJV70tUbw$6VPsyOVD9boSML5JNFILcc/zmSDyGNc6XEHV6r6HI6I|1
+admin|admin@gmail.com|0
+manager|$argon2id$v=19$m=65536,t=3,p=4$Z8Zpc1H/Suwpzbqr8vvjRg$RkmIqFiPNeDfOmeJjUwnXEdmjuoUQOKZ021Brlmi/ow|2
+mozahid|mozahid@gmail.com|0
