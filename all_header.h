@@ -94,7 +94,7 @@ int verifyDOB(Employee emp);
 void updateEmployeeRecord(Employee updatedEmp);
 void resetEmployeePassword(Employee emp);
 void update_admin_manager_pass(AdminManager updateAd);
-void change_admin_manager_pass (AdminManager user);
+void change_admin_manager_pass(AdminManager *user);
 void viewEmployees();
 int usernameExists(const char *username);
 void addSystemUser();

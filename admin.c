@@ -294,7 +294,7 @@ int usernameExists(const char *username)
 
     while (fgets(line, sizeof(line), fp) != NULL)
     {
-        line[strcspn(line, "\n")] = '\0';
+        line[strcspn(line, "\r\n")] = '\0';
 
         char *token;
 
@@ -303,6 +303,12 @@ int usernameExists(const char *username)
         if (token == NULL)
             continue;
         strcpy(user.username, token);
+
+        // Email
+        token = strtok(NULL, "|");
+        if (token == NULL)
+            continue;
+        strcpy(user.email, token);
 
         // Password
         token = strtok(NULL, "|");
@@ -332,9 +338,6 @@ void update_admin_manager_pass(AdminManager updateAd)
     FILE *fp = fopen(ADMINMANAGER, "r");
     FILE *tmp = fopen("tmp.csv", "w");
 
-    char line[512];
-    AdminManager adm;
-
     if (fp == NULL || tmp == NULL)
     {
         printf("Error opening AdminManager file.\n");
@@ -348,9 +351,17 @@ void update_admin_manager_pass(AdminManager updateAd)
         return;
     }
 
-    while (fgets(line, sizeof(line), fp) != NULL)
+    char line[600];
+    AdminManager adm;
+
+    while (fgets(line, sizeof(line), fp))
     {
-        line[strcspn(line, "\n")] = '\0';
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0')
+            continue;
+
+        char lineCopy[600];
+        strcpy(lineCopy, line);
 
         char *token;
 
@@ -366,7 +377,7 @@ void update_admin_manager_pass(AdminManager updateAd)
             continue;
         strcpy(adm.email, token);
 
-        // Password (Old Hash)
+        // Password
         token = strtok(NULL, "|");
         if (token == NULL)
             continue;
@@ -375,39 +386,53 @@ void update_admin_manager_pass(AdminManager updateAd)
         // Role
         token = strtok(NULL, "|");
         if (token == NULL)
-            continue;
-        adm.role = atoi(token);
+        {
+            // Fallback for legacy 3-field line: username|password|role or username|email|role
+            if (adm.email[0] == '$')
+            {
+                // adm.email is actually password hash, adm.password is role string
+                adm.role = atoi(adm.password);
+                strcpy(adm.password, adm.email);
+                snprintf(adm.email, sizeof(adm.email), "%.19s@gmail.com", adm.username);
+            }
+            else
+            {
+                // Fallback copy original line if non-standard
+                fprintf(tmp, "%s\n", lineCopy);
+                continue;
+            }
+        }
+        else
+        {
+            adm.role = atoi(token);
+        }
 
+        // Update selected user
         if (strcmp(adm.username, updateAd.username) == 0)
         {
-            // Generate random salt
             uint8_t salt[16];
 
             for (int i = 0; i < 16; i++)
                 salt[i] = rand() % 256;
 
-            uint32_t t_cost = 3;
-            uint32_t m_cost = 65536;
-            uint32_t parallelism = 4;
+            char hash[200];
 
-            char hashed_password[200];
-
-            int res = argon2id_hash_encoded(
-                t_cost,
-                m_cost,
-                parallelism,
+            int result = argon2id_hash_encoded(
+                3,
+                65536,
+                4,
                 updateAd.password,
                 strlen(updateAd.password),
                 salt,
                 16,
                 32,
-                hashed_password,
-                sizeof(hashed_password));
+                hash,
+                sizeof(hash));
 
-            if (res != ARGON2_OK)
+            if (result != ARGON2_OK)
             {
                 printf("Password hashing failed: %s\n",
-                       argon2_error_message(res));
+                       argon2_error_message(result));
 
                 fprintf(tmp,
                         "%s|%s|%s|%d\n",
@@ -423,7 +448,7 @@ void update_admin_manager_pass(AdminManager updateAd)
                     "%s|%s|%s|%d\n",
                     adm.username,
                     adm.email,
-                    hashed_password,
+                    hash,
                     adm.role);
         }
         else
@@ -444,17 +469,9 @@ void update_admin_manager_pass(AdminManager updateAd)
 
     if (rename("tmp.csv", ADMINMANAGER) != 0)
     {
-        printf("Error updating AdminManager file.\n");
-    }
-    else
-    {
-        printf("Password updated successfully.\n");
+        printf("Error updating file.\n");
     }
 }
-
-
-
-
 
 void addEmployee()
 {
@@ -1241,7 +1258,7 @@ void addSystemUser()
 }
 
 
-void change_admin_manager_pass(AdminManager user)
+void change_admin_manager_pass(AdminManager *user)
 {
     char currentPass[100];
     char newPass[100];
@@ -1249,16 +1266,16 @@ void change_admin_manager_pass(AdminManager user)
 
     AdminManager ad;
 
-    strcpy(ad.username, user.username);
-    strcpy(ad.email, user.email);
-    ad.role = user.role;
+    strcpy(ad.username, user->username);
+    strcpy(ad.email, user->email);
+    ad.role = user->role;
 
     printf("\n========== CHANGE PASSWORD ==========\n");
 
     printf("Enter Current Password: ");
     scanf("%99s", currentPass);
 
-    if (argon2id_verify(user.password,
+    if (argon2id_verify(user->password,
                         currentPass,
                         strlen(currentPass)) != ARGON2_OK)
     {
@@ -1289,6 +1306,31 @@ void change_admin_manager_pass(AdminManager user)
     strcpy(ad.password, confirmPass);
 
     update_admin_manager_pass(ad);
+
+    FILE *fp = fopen(ADMINMANAGER, "r");
+    if (fp != NULL)
+    {
+        char line[512];
+        while (fgets(line, sizeof(line), fp))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            char *t_user = strtok(line, "|");
+            char *t_email = strtok(NULL, "|");
+            char *t_pass = strtok(NULL, "|");
+            char *t_role = strtok(NULL, "|");
+            if (t_user && t_email && t_pass && t_role)
+            {
+                if (strcmp(t_user, user->username) == 0)
+                {
+                    strcpy(user->password, t_pass);
+                    strcpy(user->email, t_email);
+                    user->role = atoi(t_role);
+                    break;
+                }
+            }
+        }
+        fclose(fp);
+    }
 
     printf("Password changed successfully.\n");
 }
@@ -1331,7 +1373,7 @@ void adminMenu(AdminManager user)
             case 10: addBonus(); break;
             case 11: addDeduction(); break;
             case 12: addSystemUser(); break;
-            case 13: change_admin_manager_pass(user);break;
+            case 13: change_admin_manager_pass(&user); break;
             case 14: printf("Logged out successfully.\n"); break;
             default: printf("Invalid choice.\n");
         }

@@ -206,7 +206,7 @@ void managerMenu(AdminManager user) {
             case 3: viewAttendance(); break;
             case 4: payrollProcessing(); break;
             case 5: approveLeaveRequest(); break;
-            case 6: change_admin_manager_pass(user); break;
+            case 6: change_admin_manager_pass(&user); break;
             case 7: printf("Logged out successfully.\n"); break;
             default: printf("Invalid choice.\n");
         }
