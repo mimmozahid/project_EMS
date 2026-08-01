@@ -9,109 +9,147 @@
 void approveLeaveRequest()
 {
     FILE *fp = fopen(LEAVE_FILE, "r");
-    FILE *temp = fopen("temp_leave.txt", "w");
 
-    if (fp == NULL || temp == NULL)
+    if (fp == NULL)
     {
-        printf("Error opening leave file.\n");
-
-        if (fp)
-            fclose(fp);
-
-        if (temp)
-            fclose(temp);
-
+        printf("No leave records found.\n");
         return;
     }
 
-    Leave leave;
+    Leave requests[1000];
+    int total = 0;
     char line[300];
-    int empId;
-    int found = 0;
-    int choice;
-
-    printf("\n========== LEAVE REQUEST APPROVAL ==========\n");
-    printf("Enter Employee ID: ");
-    scanf("%d", &empId);
 
     while (fgets(line, sizeof(line), fp) != NULL)
     {
-        line[strcspn(line, "\n")] = '\0';
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0')
+            continue;
 
         char *token;
 
         token = strtok(line, "|");
         if (!token) continue;
-        leave.empId = atoi(token);
+        requests[total].empId = atoi(token);
 
         token = strtok(NULL, "|");
         if (!token) continue;
-        strcpy(leave.applyDate, token);
+        strcpy(requests[total].applyDate, token);
 
         token = strtok(NULL, "|");
         if (!token) continue;
-        strcpy(leave.fromDate, token);
+        strcpy(requests[total].fromDate, token);
 
         token = strtok(NULL, "|");
         if (!token) continue;
-        strcpy(leave.toDate, token);
+        strcpy(requests[total].toDate, token);
 
         token = strtok(NULL, "|");
         if (!token) continue;
-        strcpy(leave.reason, token);
+        strcpy(requests[total].reason, token);
 
         token = strtok(NULL, "|");
         if (!token) continue;
-        leave.status = atoi(token);
+        requests[total].status = atoi(token);
 
-        if (leave.empId == empId && leave.status == 0)
+        total++;
+    }
+
+    fclose(fp);
+
+    int pendingCount = 0;
+    for (int i = 0; i < total; i++)
+    {
+        if (requests[i].status == 0)
+            pendingCount++;
+    }
+
+    if (pendingCount == 0)
+    {
+        printf("\nNo pending leave requests.\n");
+        return;
+    }
+
+    int currentPending = 0;
+    int modified = 0;
+
+    printf("\n========== LEAVE REQUEST APPROVAL ==========\n");
+    printf("Total pending requests: %d\n", pendingCount);
+
+    for (int i = 0; i < total; i++)
+    {
+        if (requests[i].status == 0)
         {
-            found = 1;
+            currentPending++;
+            printf("\n--- Pending Request (%d of %d) ---\n", currentPending, pendingCount);
+            printf("Employee ID : %d\n", requests[i].empId);
+            printf("Apply Date  : %s\n", requests[i].applyDate);
+            printf("From Date   : %s\n", requests[i].fromDate);
+            printf("To Date     : %s\n", requests[i].toDate);
+            printf("Reason      : %s\n", requests[i].reason);
 
-            printf("\nLeave Request Found\n");
-            printf("------------------------------\n");
-            printf("Employee ID : %d\n", leave.empId);
-            printf("Apply Date  : %s\n", leave.applyDate);
-            printf("From Date   : %s\n", leave.fromDate);
-            printf("To Date     : %s\n", leave.toDate);
-            printf("Reason      : %s\n", leave.reason);
-
-            printf("\n1. Approve\n");
+            int choice = 0;
+            printf("\n1. Accept (Approve)\n");
             printf("2. Reject\n");
+            printf("3. Skip\n");
+            printf("4. Exit\n");
             printf("Choice: ");
             scanf("%d", &choice);
 
             if (choice == 1)
-                leave.status = 1;
+            {
+                requests[i].status = 1;
+                modified = 1;
+                printf("Leave request accepted.\n");
+            }
             else if (choice == 2)
-                leave.status = 2;
+            {
+                requests[i].status = 2;
+                modified = 1;
+                printf("Leave request rejected.\n");
+            }
+            else if (choice == 3)
+            {
+                printf("Skipped.\n");
+            }
+            else if (choice == 4)
+            {
+                printf("Exiting leave approval.\n");
+                break;
+            }
             else
             {
-                printf("Invalid choice. Keeping Pending.\n");
-                leave.status = 0;
+                printf("Invalid choice. Skipped.\n");
             }
         }
-
-        fprintf(temp,
-                "%d|%s|%s|%s|%s|%d\n",
-                leave.empId,
-                leave.applyDate,
-                leave.fromDate,
-                leave.toDate,
-                leave.reason,
-                leave.status);
     }
 
-    fclose(fp);
-    fclose(temp);
+    if (modified)
+    {
+        FILE *temp = fopen("temp_leave.txt", "w");
+        if (temp == NULL)
+        {
+            printf("Error saving leave updates.\n");
+            return;
+        }
 
-    remove(LEAVE_FILE);
-    rename("temp_leave.txt", LEAVE_FILE);
+        for (int i = 0; i < total; i++)
+        {
+            fprintf(temp, "%d|%s|%s|%s|%s|%d\n",
+                    requests[i].empId,
+                    requests[i].applyDate,
+                    requests[i].fromDate,
+                    requests[i].toDate,
+                    requests[i].reason,
+                    requests[i].status);
+        }
 
-    if (found)
-        printf("\nLeave request updated successfully.\n");
-    else
-        printf("\nNo pending leave request found for this employee.\n");
+        fclose(temp);
+        remove(LEAVE_FILE);
+        rename("temp_leave.txt", LEAVE_FILE);
+
+        printf("\nLeave requests updated successfully.\n");
+    }
 }
 
 int countPresentDays(int empId)

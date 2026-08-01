@@ -842,13 +842,8 @@ void searchEmployee()
     printf("Employee ID     : %d\n", emp.id);
     printf("Name            : %s\n", emp.name);
     printf("Email           : %s\n", emp.email);
-    printf("Date of Birth   : %s\n", emp.dateofbirth);
     printf("Position        : %s\n", emp.position);
     printf("Base Salary     : %.2f\n", emp.baseSalary);
-    printf("Bonus           : %.2f\n", emp.bonus);
-    printf("Deduction       : %.2f\n", emp.deduction);
-    printf("Present Days    : %d\n", countPresentDays(emp.id));
-    printf("Final Salary    : %.2f\n", calculateSalary(emp));
 }
 
 void manageJobRole() {
