@@ -330,73 +330,110 @@ int usernameExists(const char *username)
 void update_admin_manager_pass(AdminManager updateAd)
 {
     FILE *fp = fopen(ADMINMANAGER, "r");
-    FILE *tmp = fopen("tmp.txt", "w");
+    FILE *tmp = fopen("tmp.csv", "w");
 
-    // Increased buffer size to safely capture the long Argon2 hash strings on read
-    char line[300];
+    char line[512];
     AdminManager adm;
 
     if (fp == NULL || tmp == NULL)
     {
         printf("Error opening AdminManager file.\n");
-        if (fp) fclose(fp);
-        if (tmp) fclose(tmp);
+
+        if (fp != NULL)
+            fclose(fp);
+
+        if (tmp != NULL)
+            fclose(tmp);
+
         return;
     }
 
-    while (fgets(line, sizeof(line), fp))
+    while (fgets(line, sizeof(line), fp) != NULL)
     {
-        line[strcspn(line, "\n")] = '\0';   // Remove newline
+        line[strcspn(line, "\n")] = '\0';
 
-        char *token = strtok(line, "|");
-        if (token == NULL) continue;
+        char *token;
+
+        // Username
+        token = strtok(line, "|");
+        if (token == NULL)
+            continue;
         strcpy(adm.username, token);
 
+        // Email
         token = strtok(NULL, "|");
-        if (token == NULL) continue;
+        if (token == NULL)
+            continue;
+        strcpy(adm.email, token);
+
+        // Password (Old Hash)
+        token = strtok(NULL, "|");
+        if (token == NULL)
+            continue;
         strcpy(adm.password, token);
 
+        // Role
         token = strtok(NULL, "|");
-        if (token == NULL) continue;
+        if (token == NULL)
+            continue;
         adm.role = atoi(token);
 
-        if (strcmp(updateAd.username, adm.username) == 0)
+        if (strcmp(adm.username, updateAd.username) == 0)
         {
-            // --- HASH THE NEW PASSWORD BEFORE SAVING ---
-            // Setup a random salt for this specific user update
+            // Generate random salt
             uint8_t salt[16];
-            for (int i = 0; i < 16; i++) {
+
+            for (int i = 0; i < 16; i++)
                 salt[i] = rand() % 256;
-            }
 
             uint32_t t_cost = 3;
             uint32_t m_cost = 65536;
             uint32_t parallelism = 4;
 
-            char hashed_password[128];
+            char hashed_password[200];
 
-            // Hash updateAd.password (assuming it contains the new plaintext string from user input)
-            int res = argon2id_hash_encoded(t_cost, m_cost, parallelism,
-                                            updateAd.password, strlen(updateAd.password),
-                                            salt, 16,
-                                            32,
-                                            hashed_password, sizeof(hashed_password));
+            int res = argon2id_hash_encoded(
+                t_cost,
+                m_cost,
+                parallelism,
+                updateAd.password,
+                strlen(updateAd.password),
+                salt,
+                16,
+                32,
+                hashed_password,
+                sizeof(hashed_password));
 
-            if (res != ARGON2_OK) {
-                printf("Security Error: Failed to hash the updated password.\n");
-                // Fallback: copy original matching line unmodified if hashing errors out
-                fprintf(tmp, "%s|%s|%d\n", adm.username, adm.password, adm.role);
+            if (res != ARGON2_OK)
+            {
+                printf("Password hashing failed: %s\n",
+                       argon2_error_message(res));
+
+                fprintf(tmp,
+                        "%s|%s|%s|%d\n",
+                        adm.username,
+                        adm.email,
+                        adm.password,
+                        adm.role);
+
                 continue;
             }
 
-            // Write the newly secured password hash to the temporary file
-            fprintf(tmp, "%s|%s|%d\n", updateAd.username, hashed_password, updateAd.role);
-            // --------------------------------------------
+            fprintf(tmp,
+                    "%s|%s|%s|%d\n",
+                    adm.username,
+                    adm.email,
+                    hashed_password,
+                    adm.role);
         }
         else
         {
-            // Preserve other existing users without changing their already-hashed passwords
-            fprintf(tmp, "%s|%s|%d\n", adm.username, adm.password, adm.role);
+            fprintf(tmp,
+                    "%s|%s|%s|%d\n",
+                    adm.username,
+                    adm.email,
+                    adm.password,
+                    adm.role);
         }
     }
 
@@ -404,7 +441,15 @@ void update_admin_manager_pass(AdminManager updateAd)
     fclose(tmp);
 
     remove(ADMINMANAGER);
-    rename("tmp.txt", ADMINMANAGER);
+
+    if (rename("tmp.csv", ADMINMANAGER) != 0)
+    {
+        printf("Error updating AdminManager file.\n");
+    }
+    else
+    {
+        printf("Password updated successfully.\n");
+    }
 }
 
 
@@ -1111,8 +1156,20 @@ void addSystemUser()
         return;
     }
 
+    // Remove newline left by scanf
+    clearInputBuffer();
+
+    /*================ Username ================*/
     printf("Enter Username: ");
-    scanf("%29s", newUser.username);
+    fgets(newUser.username, sizeof(newUser.username), stdin);
+    newUser.username[strcspn(newUser.username, "\n")] = '\0';
+
+    if (strlen(newUser.username) == 0)
+    {
+        printf("Username cannot be empty.\n");
+        fclose(fp);
+        return;
+    }
 
     if (usernameExists(newUser.username))
     {
@@ -1121,95 +1178,120 @@ void addSystemUser()
         return;
     }
 
+    /*================ Email ================*/
+    do
+    {
+        printf("Enter Email: ");
+        fgets(newUser.email, sizeof(newUser.email), stdin);
+        newUser.email[strcspn(newUser.email, "\n")] = '\0';
+
+        if (!isValidEmail(newUser.email))
+        {
+            printf("Invalid Email!\n");
+            printf("Email must end with @gmail.com or @diu.edu.bd\n");
+        }
+
+    } while (!isValidEmail(newUser.email));
+
+    /*================ Password ================*/
     char plainPassword[30];
+
     printf("Enter Password: ");
     scanf("%29s", plainPassword);
 
     newUser.role = (roleChoice == 1) ? ADMIN : MANAGER;
 
+    /*================ Hash Password ================*/
     uint8_t salt[16];
-    for (int i = 0; i < 16; i++) {
+
+    for (int i = 0; i < 16; i++)
         salt[i] = rand() % 256;
-    }
 
-    uint32_t t_cost = 3;
-    uint32_t m_cost = 65536;
-    uint32_t parallelism = 4;
+    int res = argon2id_hash_encoded(
+                    3,
+                    65536,
+                    4,
+                    plainPassword,
+                    strlen(plainPassword),
+                    salt,
+                    sizeof(salt),
+                    32,
+                    newUser.password,
+                    sizeof(newUser.password));
 
-    int res = argon2id_hash_encoded(t_cost, m_cost, parallelism, plainPassword, strlen(plainPassword), salt, 16, 32, newUser.password, sizeof(newUser.password));
-
-    if (res != ARGON2_OK) {
-        printf("Security Error: Failed to hash the account password (%s).\n", argon2_error_message(res));
+    if (res != ARGON2_OK)
+    {
+        printf("Failed to hash password: %s\n",
+               argon2_error_message(res));
         fclose(fp);
         return;
     }
-    // --------------------------------------------
 
-    fprintf(fp, "%s|%s|%d\n", newUser.username, newUser.password, newUser.role);
+    /*================ Save ================*/
+    fprintf(fp,
+            "%s|%s|%s|%d\n",
+            newUser.username,
+            newUser.email,
+            newUser.password,
+            newUser.role);
 
     fclose(fp);
 
-    printf("Account created successfully.\n");
+    printf("\nAccount created successfully.\n");
 }
 
-void change_admin_manager_pass (AdminManager user)
+
+void change_admin_manager_pass(AdminManager user)
 {
-    char currentPass[30], newPass[30], confirmPass[30];
+    char currentPass[100];
+    char newPass[100];
+    char confirmPass[100];
 
     AdminManager ad;
+
     strcpy(ad.username, user.username);
+    strcpy(ad.email, user.email);
     ad.role = user.role;
 
-    printf ("\n========== CHANGE PASSWORD ==========\n");
+    printf("\n========== CHANGE PASSWORD ==========\n");
 
-    printf("Enter current password: ");
-    scanf("%29s", currentPass);
+    printf("Enter Current Password: ");
+    scanf("%99s", currentPass);
 
-    // --- SECURE ARGON2ID CURRENT PASSWORD CHECK ---
-    // user.password holds the long hash string loaded from your file during login
-    int verify_result = argon2id_verify(user.password, currentPass, strlen(currentPass));
-    
-    if (verify_result != ARGON2_OK)
+    if (argon2id_verify(user.password,
+                        currentPass,
+                        strlen(currentPass)) != ARGON2_OK)
     {
         printf("Current password is incorrect.\n");
         return;
     }
-    // ----------------------------------------------
 
-    printf("Enter new password: ");
-    scanf("%29s", newPass);
+    printf("Enter New Password: ");
+    scanf("%99s", newPass);
 
-    if (create_strong_password (newPass))
+    if (!create_strong_password(newPass))
     {
-        printf ("Strength: Strong\n");
-    }
-    else
-    {
-        printf ("Strength: Weak\n");
+        printf("Strength : Weak\n");
         return;
     }
 
-    printf("Confirm new password: ");
-    scanf("%29s", confirmPass);
+    printf("Strength : Strong\n");
 
-    if (strcmp(newPass, confirmPass) != 0) {
+    printf("Confirm New Password: ");
+    scanf("%99s", confirmPass);
+
+    if (strcmp(newPass, confirmPass) != 0)
+    {
         printf("New password and confirm password do not match.\n");
         return;
     }
 
-    // Copy the raw, plaintext new password here. 
-    // Your update_admin_manager_pass(ad) function will hash it automatically right before saving.
-    strcpy (ad.password, confirmPass);
+    strcpy(ad.password, confirmPass);
 
-    update_admin_manager_pass (ad);
+    update_admin_manager_pass(ad);
 
-    printf ("Password changed successfully.\n");
+    printf("Password changed successfully.\n");
 }
-
-
-
-
-
 
 void adminMenu(AdminManager user)
 {

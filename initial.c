@@ -12,7 +12,8 @@ void clearScreen(void) {
 #endif
 }
 
-void clearInputBuffer() {
+void clearInputBuffer()
+{
     int ch;
     while ((ch = getchar()) != '\n' && ch != EOF);
 }
